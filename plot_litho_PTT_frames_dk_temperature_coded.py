@@ -25,16 +25,27 @@ from matplotlib.ticker import (MultipleLocator, FormatStrFormatter,
 
 matplotlib.use('agg')
 
-path = os.getcwd().split('/')
-machine_path = f'/{path[1]}/{path[2]}' #cat the /home/user/ or /Users/user from system using path
-
-path_to_functions = f"{machine_path}/opt/double_keel_article"
-sys.path.append(os.path.abspath(path_to_functions))
-
+#Functions of post_processing (functions/mandyocIO.py, reads the .nc files created by tapioca) and of this repository
+#(functions/mandyoc_nc.py). Both folders are named functions: post_processing is imported as the package functions and
+#the folder of this repository module by module.
+def find_post_processing(repository_path):
+    """post_processing folder on any machine: POST_PROCESSING_PATH, next to this repository or ~/opt/post_processing."""
+    candidates = [os.environ.get('POST_PROCESSING_PATH', ''),
+                  os.path.join(os.path.dirname(repository_path), 'post_processing'),
+                  os.path.expanduser('~/opt/post_processing')]
+    for candidate in candidates:
+        if(candidate and os.path.isfile(os.path.join(candidate, 'functions', 'mandyocIO.py'))):
+            return os.path.abspath(candidate)
+    raise FileNotFoundError(f"post_processing not found in {[c for c in candidates if c]}. Clone it next to this repository "
+                            f"(git clone https://github.com/jopmas/post_processing) or set POST_PROCESSING_PATH.")
+post_processing_path = find_post_processing(os.path.dirname(os.path.abspath(__file__)))
+local_functions_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'functions')
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import read_datasets, change_dataset, plot_property, find_nearest
-from functions.mandyoc_nc import open_mandyoc, mesh_info, mask_air, legacy_lithology_codes
+sys.path.insert(0, post_processing_path)
+sys.path.insert(1, local_functions_path)
+from functions.mandyocIO import change_dataset, plot_property, find_nearest
+from mandyoc_nc import open_mandyoc, mesh_info, mask_air, legacy_lithology_codes
 
 ####################################################################################################################################
 model_path = os.getcwd() # Get local file

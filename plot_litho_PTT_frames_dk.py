@@ -18,15 +18,26 @@ import matplotlib.ticker
 
 matplotlib.use('agg')
 
-path = os.getcwd().split('/')
-machine_path = f'/{path[1]}/{path[2]}' #cat the /home/user/ or /Users/user from system using path
-
-path_to_functions = f"{machine_path}/opt/double_keel_article"
-sys.path.append(os.path.abspath(path_to_functions))
-
+#Functions of post_processing (functions/mandyocIO.py, reads the .nc files created by tapioca) and of this repository
+#(functions/mandyoc_nc.py). Both folders are named functions: post_processing is imported as the package functions and
+#the folder of this repository module by module.
+def find_post_processing(repository_path):
+    """post_processing folder on any machine: POST_PROCESSING_PATH, next to this repository or ~/opt/post_processing."""
+    candidates = [os.environ.get('POST_PROCESSING_PATH', ''),
+                  os.path.join(os.path.dirname(repository_path), 'post_processing'),
+                  os.path.expanduser('~/opt/post_processing')]
+    for candidate in candidates:
+        if(candidate and os.path.isfile(os.path.join(candidate, 'functions', 'mandyocIO.py'))):
+            return os.path.abspath(candidate)
+    raise FileNotFoundError(f"post_processing not found in {[c for c in candidates if c]}. Clone it next to this repository "
+                            f"(git clone https://github.com/jopmas/post_processing) or set POST_PROCESSING_PATH.")
+post_processing_path = find_post_processing(os.path.dirname(os.path.abspath(__file__)))
+local_functions_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'functions')
 if '' in sys.path:
     sys.path.remove('')
-from functions.mandyocIO import read_datasets, change_dataset, plot_property, find_nearest
+sys.path.insert(0, post_processing_path)
+sys.path.insert(1, local_functions_path)
+from functions.mandyocIO import read_tapioca_datasets, read_params, change_dataset, plot_property, find_nearest
 
 ####################################################################################################################################
 model_path = os.getcwd() # Get local file
@@ -119,7 +130,8 @@ if(clean_plot): #a clean plot
 for item in to_remove:
     properties.remove(item)
     
-dataset = read_datasets(model_path, new_datasets)
+#.nc files created by tapioca (surface.nc has another x and is read by plot_property when it needs it)
+dataset = read_tapioca_datasets(model_path, [variable for variable in new_datasets if variable != 'surface'])
 
 # Normalize velocity values
 if ("velocity_x" and "velocity_z") in dataset.data_vars:
@@ -131,10 +143,7 @@ if ("velocity_x" and "velocity_z") in dataset.data_vars:
 # Get domain and particles informations #
 #########################################
 
-Nx = int(dataset.nx)
-Nz = int(dataset.nz)
-Lx = float(dataset.lx)
-Lz = float(dataset.lz)
+Nx, Nz, Lx, Lz = read_params(model_path)
 
 x = np.linspace(0, Lx/1000.0, Nx)
 z = np.linspace(Lz/1000.0, 0, Nz)
@@ -491,8 +500,8 @@ with pymp.Parallel() as p:
         for prop in properties:
             fig, axs = plt.subplots(1, 2, figsize=(12, 3), constrained_layout=True, gridspec_kw={'width_ratios': [1, 0.4]})
             
-            xlims = [0, float(data.lx) / 1.0e3]
-            ylims = [-float(data.lz) / 1.0e3 + 40, 40]
+            xlims = [0, Lx / 1.0e3]
+            ylims = [-Lz / 1.0e3 + 40, 40]
             # ylims = [-150, 40]
             # ylims = [-400, 40]
 
@@ -508,7 +517,8 @@ with pymp.Parallel() as p:
                                         0.35),
                         plot_melt = plot_melt,
                         color_incremental_melt = color_incremental_melt,
-                        color_depleted_mantle = color_depleted_mantle
+                        color_depleted_mantle = color_depleted_mantle,
+                        lithology_colors = 'auto'
                         )
 
             for particle, particle_layer in zip(range(n), particles_layers):
